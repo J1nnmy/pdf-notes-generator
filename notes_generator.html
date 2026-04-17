@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IS6423 Study Notes Generator</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #ffffff; --bg2: #f7f7f5; --bg3: #f0eeeb;
+    --text: #1a1a1a; --text2: #555; --text3: #999;
+    --border: rgba(0,0,0,0.12); --border2: rgba(0,0,0,0.2);
+    --danger-bg: #fef2f2; --danger: #c0392b;
+    --warn-bg: #fffbeb; --warn: #92400e;
+    --success-bg: #f0fdf4; --success: #166534;
+    --info-bg: #eff6ff; --info: #1d4ed8;
+    --accent: #1a1a1a; --radius: 10px; --radius-sm: 6px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1e; --bg2: #2c2c2e; --bg3: #3a3a3c;
+      --text: #f5f5f5; --text2: #adadad; --text3: #666;
+      --border: rgba(255,255,255,0.1); --border2: rgba(255,255,255,0.2);
+      --danger-bg: #3b1010; --danger: #f87171;
+      --warn-bg: #2d2008; --warn: #fbbf24;
+      --success-bg: #0d2e1a; --success: #4ade80;
+      --info-bg: #0f1f3d; --info: #93c5fd;
+      --accent: #f5f5f5;
+    }
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  .container { max-width: 720px; margin: 0 auto; padding: 40px 24px 80px; }
+  .header { margin-bottom: 24px; }
+  .header-tag { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text3); margin-bottom: 6px; }
+  .header-title { font-size: 24px; font-weight: 600; color: var(--text); }
+  .divider { height: 0.5px; background: var(--border); margin: 18px 0 22px; }
+  .config-panel { border: 0.5px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-bottom: 24px; }
+  .config-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--bg2); border-bottom: 0.5px solid var(--border); cursor: pointer; user-select: none; }
+  .config-header-left { display: flex; align-items: center; gap: 8px; }
+  .config-title { font-size: 12px; font-weight: 600; color: var(--text2); }
+  .config-status { font-size: 11px; }
+  .config-status.ok { color: var(--success); }
+  .config-status.missing { color: var(--text3); }
+  .config-toggle { font-size: 11px; color: var(--text3); }
+  .config-body { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .config-row { display: grid; gap: 8px; }
+  .config-row.two-col { grid-template-columns: 1fr 1fr; }
+  .config-field label { display: block; font-size: 11px; font-weight: 500; color: var(--text3); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .hint { font-size: 11px; color: var(--text3); line-height: 1.6; }
+  .hint code { background: var(--bg3); padding: 1px 4px; border-radius: 3px; font-family: monospace; font-size: 11px; }
+  .preset-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+  .preset-btn { font-size: 11px; padding: 3px 10px; border: 0.5px solid var(--border2); border-radius: 99px; background: transparent; color: var(--text2); cursor: pointer; }
+  .preset-btn:hover { background: var(--bg2); }
+  .stepper { display: flex; align-items: center; margin-bottom: 32px; }
+  .step-item { display: flex; align-items: center; gap: 8px; }
+  .step-dot { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; flex-shrink: 0; border: 0.5px solid var(--border); background: var(--bg2); color: var(--text3); }
+  .step-dot.active { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  .step-dot.done { background: var(--success-bg); color: var(--success); border-color: var(--success); }
+  .step-label { font-size: 12px; color: var(--text3); white-space: nowrap; }
+  .step-label.active { color: var(--text); font-weight: 500; }
+  .step-line { flex: 1; height: 0.5px; background: var(--border); margin: 0 10px; }
+  label.field-label { display: block; font-size: 12px; color: var(--text2); margin-bottom: 6px; font-weight: 500; }
+  input[type="text"], input[type="password"], input[type="number"], textarea, select {
+    font-family: inherit; font-size: 13px; border: 0.5px solid var(--border2);
+    border-radius: var(--radius-sm); padding: 8px 12px;
+    background: var(--bg); color: var(--text); outline: none; transition: border-color 0.15s; width: 100%;
+  }
+  input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+  textarea { resize: vertical; line-height: 1.55; }
+  input.short { width: 100px; }
+  button {
+    font-family: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+    border: 0.5px solid var(--border2); border-radius: var(--radius-sm);
+    padding: 8px 18px; background: transparent; color: var(--text);
+    transition: background 0.12s, opacity 0.12s, transform 0.1s;
+  }
+  button:hover { background: var(--bg2); }
+  button:active { transform: scale(0.98); }
+  button:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+  button.btn-primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  button.btn-primary:hover { opacity: 0.85; background: var(--accent); }
+  button.btn-danger { color: var(--danger); border-color: var(--danger); }
+  button.btn-danger:hover { background: var(--danger-bg); }
+  .card { border: 0.5px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .card-header { padding: 8px 16px; background: var(--bg2); border-bottom: 0.5px solid var(--border); display: grid; grid-template-columns: 60px 1fr 110px; gap: 10px; }
+  .col-head { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text3); }
+  .card-row { padding: 11px 16px; display: grid; grid-template-columns: 60px 1fr 110px; gap: 10px; align-items: start; border-bottom: 0.5px solid var(--border); }
+  .card-row:last-child { border-bottom: none; }
+  .card-row:nth-child(even) { background: var(--bg2); }
+  .pages { font-family: monospace; font-size: 11px; color: var(--text3); padding-top: 2px; }
+  .sec-name { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 3px; }
+  .sec-summary { font-size: 12px; color: var(--text2); line-height: 1.5; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; }
+  .badge-high { background: var(--danger-bg); color: var(--danger); }
+  .badge-formula { background: var(--warn-bg); color: var(--warn); }
+  .badge-moderate { background: var(--success-bg); color: var(--success); }
+  .badge-skip { background: var(--bg3); color: var(--text3); }
+  .notes-preview { border: 0.5px solid var(--border); border-radius: var(--radius); background: var(--bg2); max-height: 420px; overflow-y: auto; padding: 16px 18px; }
+  .notes-preview pre { font-family: monospace; font-size: 12px; white-space: pre-wrap; color: var(--text); line-height: 1.7; }
+  .error { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--danger-bg); color: var(--danger); font-size: 13px; margin-bottom: 16px; line-height: 1.5; }
+  .warn-bar { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--warn); font-size: 12px; margin-bottom: 12px; line-height: 1.5; }
+  .spinner-wrap { padding: 3rem 0; text-align: center; }
+  .spinner { display: inline-block; width: 22px; height: 22px; border: 2px solid var(--border); border-top-color: var(--text); border-radius: 50%; animation: spin 0.6s linear infinite; margin-bottom: 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner-msg { font-size: 13px; color: var(--text2); }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text2); }
+  .meta-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .meta-text { font-size: 12px; color: var(--text2); }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .upload-area { border: 0.5px dashed var(--border2); border-radius: var(--radius); padding: 20px; text-align: center; background: var(--bg2); cursor: pointer; transition: background 0.15s; }
+  .upload-area:hover { background: var(--bg3); }
+  .upload-area p { font-size: 13px; color: var(--text2); }
+  .upload-area .file-name { font-size: 12px; font-weight: 500; color: var(--text); margin-top: 4px; }
+  .pdf-status { font-size: 11px; margin-top: 4px; }
+  .pdf-status.ok { color: var(--success); }
+  .pdf-status.extracting { color: var(--text3); }
+  .pdf-status.err { color: var(--danger); }
+  .or-sep { display: flex; align-items: center; gap: 10px; margin: 14px 0; }
+  .or-line { flex: 1; height: 0.5px; background: var(--border); }
+  .or-text { font-size: 11px; color: var(--text3); }
+  .field-group { margin-bottom: 16px; }
+  .history-panel { margin-top: 36px; }
+  .history-title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .history-title { font-size: 13px; font-weight: 600; color: var(--text2); }
+  .history-empty { padding: 24px; text-align: center; font-size: 13px; color: var(--text3); border: 0.5px dashed var(--border); border-radius: var(--radius); }
+  .history-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 0.5px solid var(--border); border-radius: var(--radius); margin-bottom: 8px; background: var(--bg); }
+  .history-week { width: 48px; height: 48px; border-radius: var(--radius-sm); background: var(--bg2); border: 0.5px solid var(--border); display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0; }
+  .history-week-label { font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text3); }
+  .history-week-num { font-size: 18px; font-weight: 600; color: var(--text); line-height: 1; }
+  .history-info { flex: 1; min-width: 0; }
+  .history-filename { font-size: 13px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .history-meta { font-size: 11px; color: var(--text3); margin-top: 2px; }
+  .history-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .history-preview-wrap { border: 0.5px solid var(--border); border-radius: var(--radius); background: var(--bg2); max-height: 300px; overflow-y: auto; padding: 14px 16px; margin-top: 8px; margin-bottom: 8px; }
+  .history-preview-wrap pre { font-family: monospace; font-size: 11.5px; white-space: pre-wrap; color: var(--text); line-height: 1.65; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useRef } = React;
+const STEP_LABELS = ["Upload", "Set priorities", "Download notes"];
+const CHAR_LIMIT = 80000;
+const LS_KEY = "is6423_notes_history";
+const PRESETS = [
+  { label: "timesniper 中转", url: "https://timesniper.club/v1/messages", authType: "bearer", model: "claude-sonnet-4-6" },
+  { label: "Anthropic 官方", url: "https://api.anthropic.com/v1/messages", authType: "x-api-key", model: "claude-sonnet-4-6" },
+  { label: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", authType: "bearer", model: "anthropic/claude-sonnet-4-6" },
+];
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+async function extractPdfText(arrayBuffer) {
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const pages = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    const pageText = content.items.map(item => item.str).join(" ");
+    pages.push(`[Page ${i}]\n${pageText}`);
+  }
+  return pages.join("\n\n");
+}
+
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem(LS_KEY) || "[]"); }
+  catch { return []; }
+}
+function saveHistory(h) {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(h)); } catch {}
+}
+
+function Badge({ p }) { return <span className={`badge badge-${p}`}>{p}</span>; }
+
+function Stepper({ step }) {
+  return (
+    <div className="stepper">
+      {STEP_LABELS.map((label, i) => {
+        const n = i+1, done = step>n, active = step===n;
+        return (
+          <React.Fragment key={n}>
+            <div className="step-item">
+              <div className={`step-dot ${done?"done":active?"active":""}`}>{done?"✓":n}</div>
+              <span className={`step-label ${active?"active":""}`}>{label}</span>
+            </div>
+            {i < STEP_LABELS.length-1 && <div className="step-line" />}
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
+function HistoryPanel({ history, onDelete, onClearAll }) {
+  const [expandedId, setExpandedId] = useState(null);
+  const downloadEntry = (entry) => {
+    const blob = new Blob([entry.notes], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `week${entry.weekNum||"X"}_IS6423_notes.md`; a.click(); URL.revokeObjectURL(url);
+  };
+  const formatDate = (iso) => {
+    const d = new Date(iso);
+    return d.toLocaleDateString("zh-CN", { month: "short", day: "numeric" }) + " " +
+           d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+  };
+  return (
+    <div className="history-panel">
+      <div className="divider" />
+      <div className="history-title-row">
+        <span className="history-title">历史记录 ({history.length})</span>
+        {history.length > 0 && <button className="btn-danger" onClick={onClearAll} style={{fontSize:11,padding:"4px 12px"}}>清空全部</button>}
+      </div>
+      {history.length === 0
+        ? <div className="history-empty">暂无历史记录，生成笔记后自动保存</div>
+        : history.map(entry => (
+          <div key={entry.id}>
+            <div className="history-item">
+              <div className="history-week">
+                <span className="history-week-label">Week</span>
+                <span className="history-week-num">{entry.weekNum||"?"}</span>
+              </div>
+              <div className="history-info">
+                <p className="history-filename">{entry.fileName||"手动输入"}</p>
+                <p className="history-meta">{formatDate(entry.timestamp)} · {entry.lineCount} 行 · {entry.sectionCount} sections · max_tokens: {entry.maxTokens||2000}</p>
+              </div>
+              <div className="history-actions">
+                <button onClick={()=>setExpandedId(expandedId===entry.id?null:entry.id)} style={{fontSize:11,padding:"4px 10px"}}>
+                  {expandedId===entry.id?"收起":"预览"}
+                </button>
+                <button onClick={()=>downloadEntry(entry)} style={{fontSize:11,padding:"4px 10px"}}>下载</button>
+                <button onClick={()=>onDelete(entry.id)} className="btn-danger" style={{fontSize:11,padding:"4px 10px"}}>删除</button>
+              </div>
+            </div>
+            {expandedId===entry.id && (
+              <div className="history-preview-wrap"><pre>{entry.notes}</pre></div>
+            )}
+          </div>
+        ))
+      }
+    </div>
+  );
+}
+
+function App() {
+  const [configOpen, setConfigOpen] = useState(true);
+  const [apiUrl, setApiUrl] = useState("https://timesniper.club/v1/messages");
+  const [apiKey, setApiKey] = useState("");
+  const [authType, setAuthType] = useState("bearer");
+  const [modelName, setModelName] = useState("claude-sonnet-4-6");
+  const [maxTokens, setMaxTokens] = useState(8000);
+  const [showKey, setShowKey] = useState(false);
+  const [testStatus, setTestStatus] = useState("");
+  const [step, setStep] = useState(1);
+  const [weekNum, setWeekNum] = useState("");
+  const [textInput, setTextInput] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [pdfStatus, setPdfStatus] = useState("");
+  const [sections, setSections] = useState([]);
+  const [notes, setNotes] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [loadingMsg, setLoadingMsg] = useState("");
+  const [error, setError] = useState("");
+  const [history, setHistory] = useState(() => loadHistory());
+  const fileRef = useRef();
+
+  const buildHeaders = () => {
+    const h = { "Content-Type": "application/json" };
+    if (authType === "x-api-key") {
+      h["x-api-key"] = apiKey.trim();
+      h["anthropic-version"] = "2023-06-01";
+      h["anthropic-dangerous-direct-browser-access"] = "true";
+    } else {
+      h["Authorization"] = "Bearer " + apiKey.trim();
+    }
+    return h;
+  };
+
+  const callClaude = async (system, textContent, tokens) => {
+    const bodyStr = JSON.stringify({ model: modelName.trim(), max_tokens: tokens || maxTokens, system, messages: [{ role: "user", content: textContent }] });
+    let res;
+    try {
+      res = await fetch(apiUrl.trim(), { method: "POST", headers: buildHeaders(), body: bodyStr });
+    } catch(fetchErr) {
+      throw new Error("网络请求失败: " + fetchErr.message + " | body: " + (bodyStr.length/1024).toFixed(0) + "KB");
+    }
+    let data;
+    try { data = await res.json(); }
+    catch(e) { throw new Error("响应解析失败 (HTTP " + res.status + ")"); }
+    if (data.error) throw new Error("API错误 (HTTP " + res.status + "): " + (data.error.message || JSON.stringify(data.error)));
+    if (data.content) return data.content.map(i => i.type==="text"?i.text:"").join("");
+    if (data.choices) return data.choices[0]?.message?.content || "";
+    throw new Error("未知响应格式: " + JSON.stringify(data).slice(0,200));
+  };
+
+  const handleFile = async (file) => {
+    if (!file || file.type !== "application/pdf") return;
+    setFileName(file.name); setPdfStatus("extracting"); setTextInput(""); setError("");
+    try {
+      const buf = await file.arrayBuffer();
+      const text = await extractPdfText(buf);
+      setTextInput(text);
+      const pc = (text.match(/\[Page \d+\]/g)||[]).length;
+      setPdfStatus(`ok:${pc}`);
+    } catch(e) { setPdfStatus("error: "+e.message); setFileName(""); }
+  };
+
+  const testConnection = async () => {
+    setTestStatus("testing");
+    try {
+      const res = await fetch(apiUrl.trim(), { method: "POST", headers: buildHeaders(),
+        body: JSON.stringify({ model: modelName.trim(), max_tokens: 10, messages: [{ role: "user", content: "hi" }] }) });
+      const data = await res.json();
+      if (data.error) setTestStatus("api_error: " + (data.error.message||JSON.stringify(data.error)));
+      else if (data.content||data.choices) setTestStatus("ok");
+      else setTestStatus("unexpected");
+    } catch(e) { setTestStatus("fetch_fail: "+e.message); }
+  };
+
+  const analyzeStructure = async () => {
+    if (!apiKey.trim()) return setError("请先填入 API Key。");
+    if (!textInput.trim()) return setError("请上传 PDF 或粘贴 slides 内容。");
+    setLoading(true); setError(""); setLoadingMsg("Analyzing slides structure...");
+    try {
+      const system = `Extract IS6423 slide structure. Output ONLY valid JSON array, no markdown fences:
+[{"section":"Section title","pages":"p.X-Y","summary":"One concise sentence"}]
+Each distinct topic = separate section. Be thorough.`;
+      const raw = await callClaude(system, `Week ${weekNum||"?"} slides:\n\n${textInput.slice(0,CHAR_LIMIT)}\n\nJSON array only.`, 2000);
+      const parsed = JSON.parse(raw.replace(/```json|```/g,"").trim());
+      setSections(parsed.map((s,i)=>({...s,id:i,priority:"moderate"})));
+      setStep(2);
+    } catch(e) { setError("Analysis failed: "+e.message); }
+    finally { setLoading(false); }
+  };
+
+  const generateNotes = async () => {
+    setLoading(true); setError(""); setLoadingMsg(`Generating structured notes (max_tokens: ${maxTokens})...`);
+    try {
+      const priorityList = sections.map(s=>`- ${s.section} (${s.pages}): ${s.priority}`).join("\n");
+      const wk = weekNum ? `Week ${weekNum}` : "Week ?";
+      const system = `Generate IS6423 study notes. Format:
+# Week X: [Topic]
+## [Section]
+> priority: high
+[content, formulas use $...$ or $$...$$]
+Rules: high=detailed+all formulas, formula=formulas/defs only, skip=omit entirely, moderate=3-5 bullets only.
+Output markdown only. No preamble. Stay within slide content. Do NOT truncate — complete every section fully.`;
+      const result = await callClaude(system, `Slides:\n\n${textInput.slice(0,CHAR_LIMIT)}\n\nNotes for ${wk}.\nPriorities:\n${priorityList}`);
+      setNotes(result);
+      const entry = {
+        id: Date.now().toString(), timestamp: new Date().toISOString(),
+        weekNum: weekNum||"?", fileName: fileName||"",
+        notes: result, lineCount: result.split("\n").length,
+        sectionCount: sections.length, maxTokens,
+      };
+      const updated = [entry, ...history].slice(0,20);
+      setHistory(updated); saveHistory(updated);
+      setStep(3);
+    } catch(e) { setError("Failed: "+e.message); }
+    finally { setLoading(false); }
+  };
+
+  const download = (notesContent, wk) => {
+    const blob = new Blob([notesContent], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `week${wk||"X"}_IS6423_notes.md`; a.click(); URL.revokeObjectURL(url);
+  };
+
+  const setPriority = (id,p) => setSections(s=>s.map(sec=>sec.id===id?{...sec,priority:p}:sec));
+  const setAllPriority = (p) => setSections(s=>s.map(sec=>({...sec,priority:p})));
+  const reset = () => { setStep(1); setWeekNum(""); setTextInput(""); setFileName(""); setPdfStatus(""); setSections([]); setNotes(""); setError(""); };
+  const deleteEntry = (id) => { const u=history.filter(h=>h.id!==id); setHistory(u); saveHistory(u); };
+  const clearAll = () => { setHistory([]); saveHistory([]); };
+
+  const configReady = apiUrl.trim() && apiKey.trim() && modelName.trim();
+  const isTruncated = textInput.length > CHAR_LIMIT;
+  const pageCount = pdfStatus.startsWith("ok:") ? parseInt(pdfStatus.split(":")[1]) : 0;
+
+  return (
+    <div className="container">
+      <div className="header">
+        <p className="header-tag">IS6423 · Applied AI for Business</p>
+        <h1 className="header-title">Study Notes Generator</h1>
+      </div>
+      <div className="divider" />
+
+      <div className="config-panel">
+        <div className="config-header" onClick={()=>setConfigOpen(v=>!v)}>
+          <div className="config-header-left">
+            <span className="config-title">API 配置</span>
+            <span className={`config-status ${configReady?"ok":"missing"}`}>{configReady?`✓ ${modelName}`:"未配置"}</span>
+          </div>
+          <span className="config-toggle">{configOpen?"收起 ▲":"展开 ▼"}</span>
+        </div>
+        {configOpen && (
+          <div className="config-body">
+            <div>
+              <div style={{fontSize:11,color:"var(--text3)",marginBottom:6,fontWeight:500,textTransform:"uppercase",letterSpacing:"0.06em"}}>快速预设</div>
+              <div className="preset-bar">
+                {PRESETS.map(p=><button key={p.label} className="preset-btn" onClick={()=>{setApiUrl(p.url);setAuthType(p.authType);setModelName(p.model);setTestStatus("")}}>{p.label}</button>)}
+              </div>
+            </div>
+            <div className="config-row two-col">
+              <div className="config-field">
+                <label>API Endpoint URL</label>
+                <input type="text" style={{fontSize:12,fontFamily:"monospace"}} value={apiUrl} onChange={e=>setApiUrl(e.target.value)} />
+              </div>
+              <div className="config-field">
+                <label>认证方式</label>
+                <select value={authType} onChange={e=>setAuthType(e.target.value)}>
+                  <option value="bearer">Authorization: Bearer（中转）</option>
+                  <option value="x-api-key">x-api-key（Anthropic 官方）</option>
+                </select>
+              </div>
+            </div>
+            <div className="config-row two-col">
+              <div className="config-field">
+                <label>API Key</label>
+                <div style={{display:"flex",gap:6}}>
+                  <input type={showKey?"text":"password"} style={{fontSize:12,fontFamily:"monospace",flex:1}} placeholder="sk-..." value={apiKey} onChange={e=>setApiKey(e.target.value)} />
+                  <button onClick={()=>setShowKey(v=>!v)} style={{padding:"6px 10px",fontSize:11,flexShrink:0}}>{showKey?"隐藏":"显示"}</button>
+                </div>
+              </div>
+              <div className="config-field">
+                <label>Model</label>
+                <input type="text" style={{fontSize:12,fontFamily:"monospace"}} value={modelName} onChange={e=>setModelName(e.target.value)} />
+              </div>
+            </div>
+            <div className="config-row two-col">
+              <div className="config-field">
+                <label>Max tokens（笔记生成上限）</label>
+                <div style={{display:"flex",alignItems:"center",gap:8}}>
+                  <input type="number" min="1000" max="16000" step="1000"
+                    style={{width:100,fontSize:13,fontFamily:"monospace"}}
+                    value={maxTokens} onChange={e=>setMaxTokens(Math.max(1000,parseInt(e.target.value)||8000))} />
+                  <span style={{fontSize:11,color:"var(--text3)"}}>建议 8000–16000，内容多时调大</span>
+                </div>
+              </div>
+              <div className="config-field" style={{display:"flex",alignItems:"flex-end"}}>
+                <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+                  <button onClick={testConnection} style={{fontSize:11,padding:"5px 14px"}} disabled={!configReady}>测试连接</button>
+                  {testStatus==="testing" && <span style={{fontSize:12,color:"var(--text3)"}}>测试中...</span>}
+                  {testStatus==="ok" && <span style={{fontSize:12,color:"var(--success)"}}>✓ 连接成功</span>}
+                  {testStatus.startsWith("fetch_fail") && <span style={{fontSize:12,color:"var(--danger)"}}>✗ 连接失败</span>}
+                  {testStatus.startsWith("api_error") && <span style={{fontSize:12,color:"var(--danger)"}}>✗ {testStatus.replace("api_error: ","")}</span>}
+                </div>
+              </div>
+            </div>
+            <p className="hint">PDF 在本地提取文字后发送，字符上限 80,000。max_tokens 过小会导致笔记被截断，公式密集的章节建议设 8000 以上。</p>
+          </div>
+        )}
+      </div>
+
+      <Stepper step={step} />
+      {error && <div className="error">{error}</div>}
+      {loading && <div className="spinner-wrap"><div className="spinner" /><p className="spinner-msg">{loadingMsg}</p></div>}
+
+      {!loading && step===1 && (
+        <div>
+          <div className="field-group">
+            <label className="field-label">Week number</label>
+            <input type="text" className="short" placeholder="e.g. 5" value={weekNum} onChange={e=>setWeekNum(e.target.value)} />
+          </div>
+          <div className="field-group">
+            <label className="field-label">Upload PDF slides</label>
+            <div className="upload-area" onClick={()=>fileRef.current.click()} onDrop={e=>{e.preventDefault();handleFile(e.dataTransfer.files[0]);}} onDragOver={e=>e.preventDefault()}>
+              {fileName
+                ? <><p>📄</p><p className="file-name">{fileName}</p>
+                    <p className={`pdf-status ${pdfStatus.startsWith("ok")?"ok":pdfStatus==="extracting"?"extracting":"err"}`}>
+                      {pdfStatus==="extracting"?"提取中...":pdfStatus.startsWith("ok")?`✓ ${pageCount} 页已提取`:pdfStatus}
+                    </p></>
+                : <><p>Click to choose PDF</p><p style={{fontSize:11,color:"var(--text3)",marginTop:4}}>or drag &amp; drop</p></>
+              }
+            </div>
+            <input ref={fileRef} type="file" accept=".pdf" onChange={e=>handleFile(e.target.files[0])} style={{display:"none"}} />
+            {fileName && pdfStatus.startsWith("ok") && (
+              <p style={{fontSize:11,marginTop:6,color:"var(--text3)"}}>
+                提取 {textInput.length.toLocaleString()} 字符
+                {isTruncated && <span style={{color:"var(--warn)"}}> — 超出上限，末尾将被截断</span>}
+              </p>
+            )}
+            {fileName && <button onClick={()=>{setFileName("");setTextInput("");setPdfStatus("");}} style={{marginTop:6,fontSize:11,padding:"4px 10px"}}>Remove</button>}
+          </div>
+          {isTruncated && <div className="warn-bar">PDF 过长，建议拆分处理。</div>}
+          <div className="or-sep"><div className="or-line"/><span className="or-text">or paste text directly</span><div className="or-line"/></div>
+          <div className="field-group">
+            <textarea placeholder="Paste slide text here..." value={fileName?"":textInput}
+              onChange={e=>{setTextInput(e.target.value);setFileName("");setPdfStatus("");}}
+              style={{height:150,fontSize:12,fontFamily:"monospace",opacity:fileName?0.4:1}} disabled={!!fileName} />
+          </div>
+          <button className="btn-primary" onClick={analyzeStructure} disabled={!configReady||!textInput.trim()||pdfStatus==="extracting"}>
+            {pdfStatus==="extracting"?"提取中...":"Analyze structure →"}
+          </button>
+          {!configReady && <p style={{fontSize:11,color:"var(--text3)",marginTop:8}}>请先完成 API 配置</p>}
+        </div>
+      )}
+
+      {!loading && step===2 && (
+        <div>
+          <div className="legend">
+            {["high","formula","moderate","skip"].map(p=>(
+              <div key={p} className="legend-item"><Badge p={p}/><span style={{marginLeft:4}}>{{high:"详细展开",formula:"仅公式",moderate:"简短bullet",skip:"省略"}[p]}</span></div>
+            ))}
+          </div>
+          <div style={{display:"flex",gap:6,marginBottom:10,flexWrap:"wrap"}}>
+            <span style={{fontSize:12,color:"var(--text2)",lineHeight:"28px"}}>Set all:</span>
+            {["high","formula","moderate","skip"].map(p=><button key={p} onClick={()=>setAllPriority(p)} style={{fontSize:11,padding:"4px 10px"}}>{p}</button>)}
+          </div>
+          <div className="card" style={{marginBottom:20}}>
+            <div className="card-header">
+              <span className="col-head">Pages</span><span className="col-head">Section</span><span className="col-head">Priority</span>
+            </div>
+            {sections.map(s=>(
+              <div key={s.id} className="card-row">
+                <span className="pages">{s.pages}</span>
+                <div><p className="sec-name">{s.section}</p><p className="sec-summary">{s.summary}</p></div>
+                <select style={{width:"100%",fontSize:12,padding:"5px 8px"}} value={s.priority} onChange={e=>setPriority(s.id,e.target.value)}>
+                  <option value="high">high</option><option value="formula">formula</option>
+                  <option value="moderate">moderate</option><option value="skip">skip</option>
+                </select>
+              </div>
+            ))}
+          </div>
+          <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:16,padding:"10px 14px",background:"var(--bg2)",borderRadius:"var(--radius-sm)",border:"0.5px solid var(--border)"}}>
+            <span style={{fontSize:12,color:"var(--text2)"}}>Max tokens:</span>
+            <input type="number" min="1000" max="16000" step="1000"
+              style={{width:90,fontSize:12,fontFamily:"monospace",padding:"4px 8px"}}
+              value={maxTokens} onChange={e=>setMaxTokens(Math.max(1000,parseInt(e.target.value)||8000))} />
+            <span style={{fontSize:11,color:"var(--text3)"}}>当前设置：{maxTokens.toLocaleString()} tokens — 内容截断时请调大此值</span>
+          </div>
+          <div className="btn-row">
+            <button onClick={()=>setStep(1)}>← Back</button>
+            <button className="btn-primary" onClick={generateNotes}>Generate notes →</button>
+          </div>
+        </div>
+      )}
+
+      {!loading && step===3 && (
+        <div>
+          <div className="meta-row">
+            <span className="meta-text">Week {weekNum||"?"} · {notes.split("\n").length} 行 · 已自动保存</span>
+            <button className="btn-primary" onClick={()=>download(notes,weekNum)}>⬇ Download .md</button>
+          </div>
+          <div className="notes-preview" style={{marginBottom:18}}><pre>{notes}</pre></div>
+          <div className="btn-row">
+            <button onClick={()=>setStep(2)}>← Edit priorities</button>
+            <button onClick={reset}>Start over</button>
+          </div>
+        </div>
+      )}
+
+      <HistoryPanel history={history} onDelete={deleteEntry} onClearAll={clearAll} />
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
